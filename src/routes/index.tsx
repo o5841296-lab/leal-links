@@ -1,23 +1,34 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ListingsBrowser } from "@/components/leal/Listings";
+import { PlansSection } from "@/components/leal/Plans";
+import { Waitlist } from "@/components/leal/Waitlist";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Leal Links — Divulgue seu link aqui na Leal" },
+      { name: "description", content: "Grupos e canais divulgados na Leal Links. Gere seu código grátis ou VIP." },
+      { property: "og:title", content: "Leal Links" },
+      { property: "og:description", content: "Divulgue seu link aqui na Leal" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="space-y-12">
+      <Waitlist />
+      <section className="space-y-4">
+        <div className="flex items-end justify-between">
+          <h2 className="font-display text-2xl tracking-wider">EM DESTAQUE</h2>
+          <Link to="/grupos" className="text-sm text-primary">Ver todos →</Link>
+        </div>
+        <ListingsBrowser kind="all" limit={12} />
+      </section>
+      <PlansSection />
     </div>
   );
 }
