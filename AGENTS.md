@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Leal Links decisions
+- Accounts are Supabase auth users with synthetic emails `<login>@lealinks.app`, created only by server functions (public sign-up is disabled) — so codes are the only way in.
+- All app tables are service-role only; every read/write goes through `src/lib/leal.functions.ts` — keeps plan/VIP/ban rules server-side.
+- Plan rules live in `src/lib/plans.ts` (tested in src/test/plans.test.ts); "infinito" must never appear in customer-facing lists.
+- Photos are stored as resized JPEG data URLs on the row — the workspace blocks public storage buckets.
+- First signed-in account to press "SOU O DONO" becomes owner (user_roles admin); later claims are refused.
