@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { checkAccess } from "@/lib/leal.functions";
 import { deviceId } from "@/lib/client-utils";
 import { useLeal } from "./AppShell";
+import { PasswordInput } from "./PasswordInput";
 
 export function LoginForm({ title }: { title: string }) {
   const { verify } = useLeal();
@@ -49,7 +50,7 @@ export function LoginForm({ title }: { title: string }) {
       </div>
       <div className="space-y-1">
         <Label htmlFor="senha">Senha</Label>
-        <Input id="senha" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        <PasswordInput id="senha" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
       </div>
       {error && <p className="text-sm font-semibold text-destructive">{error}</p>}
       <Button type="submit" className="w-full" disabled={busy || !login || !password}>

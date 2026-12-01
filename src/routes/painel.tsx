@@ -11,12 +11,11 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { LoginForm } from "@/components/leal/LoginForm";
+import { ChangeOwnerPassword, OwnerLogin } from "@/components/leal/OwnerAuth";
 import { hideBrokenImage } from "@/components/leal/Eagle";
 import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  claimOwner,
   getMe,
   ownerGenerate,
   ownerListingAction,
@@ -50,31 +49,16 @@ const planName = (p: string) => (p === "infinito" ? "INFINITO" : displayPlan(p))
 function Painel() {
   const { session, ready } = useSession();
   const me = useServerFn(getMe);
-  const claim = useServerFn(claimOwner);
-  const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ["me"], queryFn: () => me({ data: { deviceId: deviceId() } }), enabled: !!session });
+  const { data } = useQuery({
+    queryKey: ["me", session?.user.id],
+    queryFn: () => me({ data: { deviceId: deviceId() } }),
+    enabled: !!session,
+  });
   if (!ready) return null;
-  if (!session) return <LoginForm title="PAINEL DO DONO" />;
+  if (!session) return <OwnerLogin />;
   if (!data) return <p className="text-center text-muted-foreground">Carregando...</p>;
-  if ("banned" in data || !data.isOwner) {
-    return (
-      <div className="mx-auto max-w-md space-y-4 text-center">
-        <p className="font-display text-2xl">Só o dono entra aqui.</p>
-        {"ownerExists" in data && !data.ownerExists && (
-          <Button
-            onClick={async () => {
-              const r = await claim();
-              if ("error" in r) toast.error(r.error);
-              else qc.invalidateQueries({ queryKey: ["me"] });
-            }}
-          >
-            SOU O DONO — ATIVAR PAINEL
-          </Button>
-        )}
-        <Button variant="ghost" onClick={() => supabase.auth.signOut()}><LogOut /> Sair</Button>
-      </div>
-    );
-  }
+  // A customer session never opens the panel: it only sees the owner sign-in.
+  if ("banned" in data || !data.isOwner) return <OwnerLogin />;
   return <OwnerPanel />;
 }
 
@@ -120,6 +104,7 @@ function OwnerPanel() {
       <div className="flex flex-wrap gap-2">
         <GenerateZap onCreds={setCreds} />
         <Button variant="secondary" onClick={() => setDirect(true)}><UserPlus /> LIBERAR DIRETO</Button>
+        <ChangeOwnerPassword />
       </div>
 
       <Tabs defaultValue="usuarios">

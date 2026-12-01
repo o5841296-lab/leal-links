@@ -1,7 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { admin, createAccount, isBlocked, requestIp, siteCounts } from "./leal.server";
+import {
+  admin,
+  createAccount,
+  ensureOwner,
+  isBlocked,
+  ownerCodeMatches,
+  recoveryCodeMatches,
+  requestIp,
+  siteCounts,
+} from "./leal.server";
+import { newPasswordError } from "./owner";
 import {
   CATEGORIES,
   CHANNEL_LIMIT,
@@ -178,11 +188,7 @@ export const getMe = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .eq("role", "admin")
       .maybeSingle();
-    const { count: ownerCount } = await db
-      .from("user_roles")
-      .select("id", { count: "exact", head: true })
-      .eq("role", "admin");
-    if (!acc) return { account: null, isOwner: !!role, ownerExists: (ownerCount ?? 0) > 0, listings: [], support: [] };
+    if (!acc) return { account: null, isOwner: !!role, listings: [], support: [] };
     if (acc.banned || (!role && (await isBlocked(ip, data.deviceId)))) {
       return { banned: true as const };
     }
@@ -219,7 +225,6 @@ export const getMe = createServerFn({ method: "POST" })
         canChannel: canCreate(acc, "canal"),
       },
       isOwner: !!role,
-      ownerExists: (ownerCount ?? 0) > 0,
       listings: (listings ?? []).map((l) => ({ ...l, is_vip: l.is_vip && vipActive })),
       support: support ?? [],
     };
@@ -297,14 +302,45 @@ export const sendSupport = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** The first signed-in account to claim becomes the owner; afterwards nobody else can. */
-export const claimOwner = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+// ---------- owner sign-in ----------
+
+const newPassword = z
+  .object({ password: z.string().max(200), confirm: z.string().max(200) })
+  .refine((d) => newPasswordError(d.password, d.confirm) === null, "Senha inválida");
+
+const PASSWORD_FAILED = "Não foi possível trocar a senha. Tente uma senha mais forte.";
+
+/** Checks the owner code and makes sure the owner account exists; the password is checked by sign-in. */
+export const ownerPrepare = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ code: z.string().max(80) }).parse(d))
+  .handler(async ({ data }) => {
+    if (!ownerCodeMatches(data.code)) return { ok: false };
+    return { ok: (await ensureOwner()) !== null };
+  });
+
+export const ownerCheckRecovery = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ recovery: z.string().max(80) }).parse(d))
+  .handler(async ({ data }) => ({ ok: recoveryCodeMatches(data.recovery) }));
+
+export const ownerRecover = createServerFn({ method: "POST" })
+  .inputValidator((d) => newPassword.and(z.object({ recovery: z.string().max(80) })).parse(d))
+  .handler(async ({ data }) => {
+    if (!recoveryCodeMatches(data.recovery)) return { error: "Código de recuperação incorreto" };
+    const id = await ensureOwner(data.password);
+    if (!id) return { error: PASSWORD_FAILED };
     const db = await admin();
-    const { count } = await db.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "admin");
-    if ((count ?? 0) > 0) return { error: "O painel já tem dono." };
-    await db.from("user_roles").insert({ user_id: context.userId, role: "admin" });
+    const { error } = await db.auth.admin.updateUserById(id, { password: data.password });
+    if (error) return { error: PASSWORD_FAILED };
+    return { ok: true };
+  });
+
+export const ownerChangePassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => newPassword.parse(d))
+  .handler(async ({ data, context }) => {
+    const db = await assertOwner(context.userId);
+    const { error } = await db.auth.admin.updateUserById(context.userId, { password: data.password });
+    if (error) return { error: PASSWORD_FAILED };
     return { ok: true };
   });
 

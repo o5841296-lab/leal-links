@@ -1,5 +1,6 @@
 import { getRequestIP } from "@tanstack/react-start/server";
 import { PLAN_RULES, type PlanId } from "./plans";
+import { ownerEmail } from "./owner";
 
 export async function admin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -104,4 +105,52 @@ export async function siteCounts() {
   const total = await db.from("listings").select("id", { count: "exact", head: true });
   const channels = await db.from("listings").select("id", { count: "exact", head: true }).eq("kind", "canal");
   return { total: total.count ?? 0, channels: channels.count ?? 0 };
+}
+
+// ---------- owner sign-in ----------
+
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function secretMatches(name: string, typed: string): boolean {
+  const real = process.env[name];
+  return !!real && safeEqual(typed.trim().toUpperCase(), real.trim().toUpperCase());
+}
+
+export const ownerCodeMatches = (typed: string) => secretMatches("OWNER_CODE", typed);
+export const recoveryCodeMatches = (typed: string) => secretMatches("OWNER_RECOVERY_CODE", typed);
+
+/**
+ * Makes sure the single owner account exists and is the only admin.
+ * Returns its user id, or null when the owner secrets are not configured.
+ */
+export async function ensureOwner(newPassword?: string): Promise<string | null> {
+  const code = process.env["OWNER_CODE"];
+  if (!code) return null;
+  const db = await admin();
+  const { data: saved } = await db.from("settings").select("value").eq("key", "owner_user_id").maybeSingle();
+  let id: string | null = saved?.value ?? null;
+  if (!id) {
+    const email = ownerEmail(code);
+    const password = newPassword ?? process.env["OWNER_INITIAL_PASSWORD"];
+    if (!password) return null;
+    const { data } = await db.auth.admin.createUser({ email, password, email_confirm: true });
+    id = data.user?.id ?? null;
+    for (let page = 1; !id && page <= 20; page++) {
+      const { data: list } = await db.auth.admin.listUsers({ page, perPage: 200 });
+      const users = list?.users ?? [];
+      id = users.find((u) => u.email === email)?.id ?? null;
+      if (users.length < 200) break;
+    }
+    if (!id) return null;
+    await db.from("settings").upsert({ key: "owner_user_id", value: id });
+  }
+  await db.from("user_roles").delete().eq("role", "admin").neq("user_id", id);
+  const { data: role } = await db.from("user_roles").select("id").eq("user_id", id).eq("role", "admin").maybeSingle();
+  if (!role) await db.from("user_roles").insert({ user_id: id, role: "admin" });
+  return id;
 }
