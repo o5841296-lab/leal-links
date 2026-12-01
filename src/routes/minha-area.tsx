@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoginForm } from "@/components/leal/LoginForm";
-import { Eagle } from "@/components/leal/Eagle";
+import { ListingPhoto, hideBrokenImage } from "@/components/leal/Eagle";
 import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import { createListing, getMe, sendSupport, updatePhoto } from "@/lib/leal.functions";
@@ -231,7 +231,7 @@ function MyListing({ l, onDone }: { l: Ok["listings"][number]; onDone: () => voi
   return (
     <div className={`flex gap-3 rounded-lg border bg-card p-4 ${l.is_vip ? "border-primary" : "border-border"}`}>
       <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded bg-secondary">
-        {l.photo_url ? <img src={l.photo_url} alt="" className="h-full w-full object-cover" /> : <Eagle className="h-8 w-8 text-primary" />}
+        <ListingPhoto src={l.photo_url} alt="" eagleClassName="h-full w-full" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-display tracking-wide">{l.name} {l.is_vip && <span className="text-xs text-primary">· VIP</span>}</p>
@@ -281,7 +281,7 @@ function Support({ support, onDone }: { support: Ok["support"]; onDone: () => vo
         <div key={s.id} className="space-y-2 rounded-lg border border-border bg-card p-4 text-sm">
           <p className="text-xs text-muted-foreground">{formatBR(s.created_at)}</p>
           <p>{s.body}</p>
-          {s.image_url && <img src={s.image_url} alt="" className="max-h-48 rounded" />}
+          {s.image_url && <img src={s.image_url} alt="" className="max-h-48 rounded" onError={hideBrokenImage} />}
           {s.reply ? (
             <p className="rounded bg-accent p-2"><b className="text-primary">Dono:</b> {s.reply}</p>
           ) : (

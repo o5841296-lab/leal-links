@@ -1,8 +1,25 @@
+import { useState } from "react";
+
+/** Logo: bloco de cor sólida com o emoji da águia. Não depende de nenhuma imagem. */
 export function Eagle({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true" fill="currentColor">
-      <path d="M32 8c-3 0-5.5 2-6.5 4.8L20 10 4 14l10 4-8 4 12 1-6 6 12-3-2 8 6-4 2 10 4-8 4 8 2-10 6 4-2-8 12 3-6-6 12-1-8-4 10-4-16-4-5.5 2.8C37.5 10 35 8 32 8Zm-2.5 6.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM32 19l3 2-3 3-3-3 3-2Z" />
-      <path d="M26 44h12l-2 12h-8l-2-12Z" opacity=".6" />
+    <svg viewBox="0 0 64 64" className={className} role="img" aria-label="Águia">
+      <rect width="64" height="64" rx="12" className="fill-primary" />
+      <text x="32" y="34" fontSize="40" textAnchor="middle" dominantBaseline="central">
+        🦅
+      </text>
     </svg>
   );
+}
+
+/** Foto de um grupo ou canal; se não existir ou falhar ao carregar, mostra a águia. */
+export function ListingPhoto({ src, alt, eagleClassName }: { src: string | null; alt: string; eagleClassName: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <Eagle className={eagleClassName} />;
+  return <img src={src} alt={alt} className="h-full w-full object-cover" loading="lazy" onError={() => setFailed(true)} />;
+}
+
+/** Esconde uma imagem que não carregou, em vez de deixar o ícone de imagem quebrada. */
+export function hideBrokenImage(e: { currentTarget: HTMLImageElement }) {
+  e.currentTarget.style.display = "none";
 }

@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
-import { Eagle } from "./Eagle";
+import { Eagle, ListingPhoto } from "./Eagle";
 import { listListings, reportListing, trackJoin, trackViews, type PublicListing } from "@/lib/leal.functions";
 import { CATEGORIES, REPORT_REASONS } from "@/lib/plans";
 import { fmtNum } from "@/lib/client-utils";
@@ -99,11 +99,7 @@ function ListingCard({ l }: { l: PublicListing }) {
       )}
       <div className="flex gap-3 p-4">
         <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary">
-          {l.photo_url ? (
-            <img src={l.photo_url} alt={l.name} className="h-full w-full object-cover" loading="lazy" />
-          ) : (
-            <Eagle className="h-10 w-10 text-primary" />
-          )}
+          <ListingPhoto src={l.photo_url} alt={l.name} eagleClassName="h-full w-full" />
         </div>
         <div className="min-w-0">
           <h3 className="truncate font-display text-lg tracking-wide">{l.name}</h3>

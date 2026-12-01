@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoginForm } from "@/components/leal/LoginForm";
+import { hideBrokenImage } from "@/components/leal/Eagle";
 import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -289,7 +290,7 @@ function SupportItem({ s, onDone }: { s: { id: string; login: string; body: stri
     <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-sm">
       <p className="text-xs text-muted-foreground">{s.login} · {formatBR(s.created_at)}</p>
       <p>{s.body}</p>
-      {s.image_url && <img src={s.image_url} alt="" className="max-h-56 rounded" />}
+      {s.image_url && <img src={s.image_url} alt="" className="max-h-56 rounded" onError={hideBrokenImage} />}
       <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Responder..." />
       <Button size="sm" disabled={!text.trim()} onClick={async () => { await reply({ data: { id: s.id, reply: text } }); toast.success("Resposta enviada"); onDone(); }}>RESPONDER</Button>
     </div>
