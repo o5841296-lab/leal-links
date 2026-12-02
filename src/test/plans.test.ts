@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canCreate, isVipActive, PLAN_RULES, PUBLIC_VIP_PLANS } from "../lib/plans";
+import { canCreate, canRedeem, formatReleaseCode, isVipActive, planGrant, PLAN_RULES, PUBLIC_VIP_PLANS } from "../lib/plans";
 
 const base = { groups_used: 0, channels_used: 0, banned: false };
 const future = new Date(Date.now() + 86400000 * 5).toISOString();
@@ -38,5 +38,19 @@ describe("plan rules", () => {
     const a = { ...base, plan: "normal", status: "active", expires_at: null, groups_limit: 1, channels_limit: 1 };
     expect(canCreate({ ...a, groups_used: 1 }, "grupo")).toBe(false);
     expect(canCreate({ ...a, groups_used: 1 }, "canal")).toBe(true);
+  });
+  it("release code looks like REF-XXXX-XXXX", () => {
+    expect(formatReleaseCode("7K2M9Q4Z")).toBe("REF-7K2M-9Q4Z");
+  });
+  it("only an ATIVO release code works; USADO and CANCELADO never do", () => {
+    expect(canRedeem("active")).toBe(true);
+    expect(canRedeem("used")).toBe(false);
+    expect(canRedeem("cancelled")).toBe(false);
+  });
+  it("a MENSAL code gives 30 days and an INFINITO code never expires", () => {
+    const now = new Date("2026-12-01T12:00:00Z");
+    expect(planGrant("mensal", now).expires_at).toBe("2026-12-31T12:00:00.000Z");
+    expect(planGrant("infinito", now).expires_at).toBeNull();
+    expect(planGrant("mensal", now).status).toBe("active");
   });
 });

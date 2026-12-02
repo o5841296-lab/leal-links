@@ -34,6 +34,7 @@ export type Database = {
           vip_limit: number
           vip_used: number
         }
+        ComputedFields: never
         Insert: {
           banned?: boolean
           channels_limit?: number
@@ -84,6 +85,7 @@ export type Database = {
           reason: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           device_id?: string | null
@@ -120,6 +122,7 @@ export type Database = {
           status: string
           views: number
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -152,6 +155,43 @@ export type Database = {
         }
         Relationships: []
       }
+      release_codes: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          plan: string
+          plan_expires_at: string | null
+          status: string
+          used_at: string | null
+          used_by: string | null
+          used_login: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          plan: string
+          plan_expires_at?: string | null
+          status?: string
+          used_at?: string | null
+          used_by?: string | null
+          used_login?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          plan?: string
+          plan_expires_at?: string | null
+          status?: string
+          used_at?: string | null
+          used_by?: string | null
+          used_login?: string | null
+        }
+        Relationships: []
+      }
       reports: {
         Row: {
           created_at: string
@@ -162,6 +202,7 @@ export type Database = {
           reason: string
           resolved: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           details?: string | null
@@ -195,6 +236,7 @@ export type Database = {
           key: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           key: string
           value: string
@@ -216,6 +258,7 @@ export type Database = {
           reply: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -244,6 +287,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -262,6 +306,7 @@ export type Database = {
           created_at: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           contact: string
           created_at?: string

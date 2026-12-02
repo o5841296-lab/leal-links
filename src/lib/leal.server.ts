@@ -1,5 +1,5 @@
 import { getRequestIP } from "@tanstack/react-start/server";
-import { PLAN_RULES, type PlanId } from "./plans";
+import { PLAN_RULES, RELEASE_CODE_ALPHABET, formatReleaseCode, type PlanId } from "./plans";
 import { ownerEmail } from "./owner";
 
 export async function admin() {
@@ -96,6 +96,19 @@ export async function createAccount(opts: {
       continue;
     }
     return { login, password, status: active ? "active" : "pending", plan: opts.plan };
+  }
+  throw new Error("Não foi possível gerar o código, tente de novo.");
+}
+
+/** Creates a unique one-time release code worth the chosen plan. */
+export async function createReleaseCode(plan: PlanId) {
+  const db = await admin();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    let chars = "";
+    for (let i = 0; i < 8; i++) chars += pick(RELEASE_CODE_ALPHABET);
+    const code = formatReleaseCode(chars);
+    const { error } = await db.from("release_codes").insert({ code, plan });
+    if (!error) return { code, plan };
   }
   throw new Error("Não foi possível gerar o código, tente de novo.");
 }

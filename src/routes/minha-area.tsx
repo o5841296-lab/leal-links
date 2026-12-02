@@ -14,7 +14,7 @@ import { LoginForm } from "@/components/leal/LoginForm";
 import { ListingPhoto, hideBrokenImage } from "@/components/leal/Eagle";
 import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
-import { createListing, getMe, sendSupport, updatePhoto } from "@/lib/leal.functions";
+import { createListing, getMe, redeemReleaseCode, sendSupport, updatePhoto } from "@/lib/leal.functions";
 import { deviceId, fmtNum, resizeImage } from "@/lib/client-utils";
 import { CATEGORIES, expiryWarning, formatBR, whatsappLink } from "@/lib/plans";
 
@@ -115,6 +115,8 @@ function Dashboard({ data }: { data: Ok }) {
         <Button asChild variant="outline"><a href={whatsappLink(`Olá! Quero virar VIP. Meu login: ${a.login}`)} target="_blank" rel="noreferrer"><Crown /> QUERO VIRAR VIP</a></Button>
       )}
 
+      <RedeemCode onDone={refresh} />
+
       {(a.canGroup || a.canChannel) && <CreateForm a={a} onDone={refresh} />}
 
       <section className="space-y-3">
@@ -129,6 +131,43 @@ function Dashboard({ data }: { data: Ok }) {
 
       <Support support={data.support} onDone={refresh} />
     </div>
+  );
+}
+
+function RedeemCode({ onDone }: { onDone: () => void }) {
+  const redeem = useServerFn(redeemReleaseCode);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="space-y-2 rounded-lg border border-border bg-card p-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          const r = await redeem({ data: { code } });
+          if ("error" in r && r.error) setError(r.error);
+          else {
+            toast.success("Código aceito! Seu plano foi liberado.");
+            setCode("");
+            onDone();
+          }
+        } catch {
+          setError("Não foi possível liberar agora. Tente de novo.");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Label htmlFor="codigo-liberacao">Digite seu código de liberação</Label>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <Input id="codigo-liberacao" value={code} onChange={(e) => setCode(e.target.value)} placeholder="REF-XXXX-XXXX" autoComplete="off" maxLength={40} />
+        <Button type="submit" disabled={busy || !code.trim()}>{busy ? "Liberando..." : "LIBERAR"}</Button>
+      </div>
+      {error && <p className="text-sm font-semibold text-destructive">{error}</p>}
+    </form>
   );
 }
 

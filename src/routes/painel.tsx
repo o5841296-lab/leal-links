@@ -17,8 +17,10 @@ import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import {
   getMe,
+  ownerCreateReleaseCode,
   ownerGenerate,
   ownerListingAction,
+  ownerReleaseCodeAction,
   ownerOverview,
   ownerReply,
   ownerSetPlan,
@@ -26,7 +28,7 @@ import {
   ownerUnban,
 } from "@/lib/leal.functions";
 import { deviceId } from "@/lib/client-utils";
-import { OWNER_PLANS, PLAN_RULES, displayPlan, formatBR, isVipActive } from "@/lib/plans";
+import { OWNER_PLANS, PLAN_RULES, displayPlan, formatBR, isPlanId, isVipActive, releaseCodeStatusLabel } from "@/lib/plans";
 
 export const Route = createFileRoute("/painel")({
   head: () => ({
@@ -71,6 +73,7 @@ function OwnerPanel() {
   const act = useServerFn(ownerListingAction);
   const setPlan = useServerFn(ownerSetPlan);
   const unban = useServerFn(ownerUnban);
+  const codeAct = useServerFn(ownerReleaseCodeAction);
   const setVerif = useServerFn(ownerSetVerification);
   const [creds, setCreds] = useState<{ login: string; password: string } | null>(null);
   const [vipFor, setVipFor] = useState<{ userId: string; login: string } | null>(null);
@@ -114,7 +117,41 @@ function OwnerPanel() {
           <TabsTrigger value="denuncias">DENÚNCIAS ({data.reports.length})</TabsTrigger>
           <TabsTrigger value="banidos">BANIDOS</TabsTrigger>
           <TabsTrigger value="suporte">SUPORTE ({data.support.filter((s) => !s.reply).length})</TabsTrigger>
+          <TabsTrigger value="codigos">MEUS CÓDIGOS GERADOS ({data.codes.length})</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="codigos" className="space-y-2">
+          {data.codes.length === 0 && <p className="text-muted-foreground">Nenhum código gerado. Use o LIBERAR DIRETO.</p>}
+          {data.codes.map((k) => (
+            <div key={k.id} className="space-y-2 rounded-lg border border-border bg-card p-3 text-sm" data-testid="release-code">
+              <div className="min-w-0">
+                <p className="font-mono font-bold">
+                  {k.code}{" "}
+                  <span className={k.status === "active" ? "text-success" : k.status === "used" ? "text-muted-foreground" : "text-destructive"}>
+                    · {releaseCodeStatusLabel(k.status)}
+                  </span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Plano: {planName(k.plan)} · Vence: {codeExpiry(k)}
+                  {k.used_login && ` · usado por ${k.used_login} em ${formatBR(k.used_at)}`}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => { navigator.clipboard.writeText(k.code); toast.success("Código copiado!"); }}><Copy /> COPIAR</Button>
+                <Button size="sm" variant="secondary" disabled={k.status !== "active"} onClick={async () => {
+                  if (!confirm("Cancelar este código? Ele não vai funcionar mais.")) return;
+                  await codeAct({ data: { id: k.id, action: "cancel" } });
+                  refresh();
+                }}>CANCELAR</Button>
+                <Button size="sm" variant="destructive" onClick={async () => {
+                  if (!confirm("Excluir este código da lista?")) return;
+                  await codeAct({ data: { id: k.id, action: "delete" } });
+                  refresh();
+                }}><Trash2 /> EXCLUIR</Button>
+              </div>
+            </div>
+          ))}
+        </TabsContent>
 
         <TabsContent value="usuarios" className="space-y-3">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar pelo LOGIN..." />
@@ -199,7 +236,7 @@ function OwnerPanel() {
         </DialogContent>
       </Dialog>
 
-      <DirectDialog open={direct} onOpenChange={setDirect} onCreds={(c2) => { setCreds(c2); refresh(); }} />
+      <DirectDialog open={direct} onOpenChange={setDirect} onCreated={refresh} />
       <CredsDialog creds={creds} onClose={() => setCreds(null)} />
     </div>
   );
@@ -223,25 +260,44 @@ function GenerateZap({ onCreds }: { onCreds: (c: { login: string; password: stri
   );
 }
 
-function DirectDialog({ open, onOpenChange, onCreds }: { open: boolean; onOpenChange: (o: boolean) => void; onCreds: (c: { login: string; password: string }) => void }) {
-  const gen = useServerFn(ownerGenerate);
-  const [contact, setContact] = useState("");
+function codeExpiry(k: { plan: string; status: string; plan_expires_at: string | null }): string {
+  const days = isPlanId(k.plan) ? PLAN_RULES[k.plan].days : null;
+  if (!days) return "nunca";
+  if (k.status === "used") return formatBR(k.plan_expires_at);
+  return `${days} dias depois de usado`;
+}
+
+function DirectDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }) {
+  const gen = useServerFn(ownerCreateReleaseCode);
   const [plan, setPlan] = useState<OwnerPlan>("mensal");
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState<{ code: string; plan: string } | null>(null);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) setMade(null); onOpenChange(o); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>LIBERAR DIRETO</DialogTitle></DialogHeader>
-        <Input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@ ou número" />
         <Select value={plan} onValueChange={(v) => setPlan(v as OwnerPlan)}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Plano"><SelectValue /></SelectTrigger>
           <SelectContent>{OWNER_PLANS.map((p) => <SelectItem key={p} value={p}>{planName(p)}{PLAN_RULES[p].days ? ` · ${PLAN_RULES[p].days} dias` : ""}</SelectItem>)}</SelectContent>
         </Select>
-        <Button disabled={contact.trim().length < 2} onClick={async () => {
-          const r = await gen({ data: { plan, contact: contact.trim() } });
-          onOpenChange(false);
-          setContact("");
-          onCreds(r);
-        }}>LIBERAR AGORA</Button>
+        <Button disabled={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            setMade(await gen({ data: { plan } }));
+            onCreated();
+          } catch {
+            toast.error("Não foi possível gerar o código, tente de novo.");
+          } finally {
+            setBusy(false);
+          }
+        }}><KeyRound /> GERAR CÓDIGO</Button>
+        {made && (
+          <div className="space-y-3 rounded-lg border border-primary bg-secondary p-4 text-center">
+            <p className="break-all font-mono text-3xl font-bold tracking-wider" data-testid="new-release-code">{made.code}</p>
+            <p className="text-xs text-muted-foreground">Vale {planName(made.plan)} · só pode ser usado 1 vez</p>
+            <Button className="w-full" onClick={() => { navigator.clipboard.writeText(made.code); toast.success("Código copiado!"); }}><Copy /> COPIAR</Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

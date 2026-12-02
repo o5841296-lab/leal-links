@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   admin,
   createAccount,
+  createReleaseCode,
   ensureOwner,
   isBlocked,
   ownerCodeMatches,
@@ -15,6 +16,7 @@ import { newPasswordError } from "./owner";
 import {
   CATEGORIES,
   CHANNEL_LIMIT,
+  INVALID_RELEASE_CODE,
   OWNER_PLANS,
   PLAN_RULES,
   PUBLIC_VIP_PLANS,
@@ -22,7 +24,11 @@ import {
   REPORT_REASONS,
   SITE_LIMIT,
   canCreate,
+  canRedeem,
+  isPlanId,
   isVipActive,
+  normalizeReleaseCode,
+  planGrant,
 } from "./plans";
 
 const photoSchema = z
@@ -302,6 +308,45 @@ export const sendSupport = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** A signed-in customer types a one-time release code; an ATIVO code releases its plan and becomes USADO. */
+export const redeemReleaseCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ code: z.string().max(40) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = await admin();
+    const { data: acc } = await db.from("accounts").select("login, banned").eq("user_id", context.userId).maybeSingle();
+    if (!acc || acc.banned) return { error: "Seu acesso foi bloqueado" };
+    const code = normalizeReleaseCode(data.code);
+    const { data: row } = await db.from("release_codes").select("id, plan, status").eq("code", code).maybeSingle();
+    if (!row || !canRedeem(row.status) || !isPlanId(row.plan)) return { error: INVALID_RELEASE_CODE };
+    const grant = planGrant(row.plan);
+    // The status filter makes the claim atomic: of two people typing the same code, only one gets a row back.
+    const { data: claimed } = await db
+      .from("release_codes")
+      .update({
+        status: "used",
+        used_by: context.userId,
+        used_login: acc.login,
+        used_at: grant.purchased_at,
+        plan_expires_at: grant.expires_at,
+      })
+      .eq("id", row.id)
+      .eq("status", "active")
+      .select("id");
+    if (!claimed?.length) return { error: INVALID_RELEASE_CODE };
+    const { error } = await db.from("accounts").update(grant).eq("user_id", context.userId);
+    if (error) {
+      await db
+        .from("release_codes")
+        .update({ status: "active", used_by: null, used_login: null, used_at: null, plan_expires_at: null })
+        .eq("id", row.id);
+      return { error: "Não foi possível liberar agora. Tente de novo." };
+    }
+    // Existing groups lose old VIP marks; the new plan's VIP slots start fresh.
+    await db.from("listings").update({ is_vip: false }).eq("owner_id", context.userId);
+    return { ok: true };
+  });
+
 // ---------- owner sign-in ----------
 
 const newPassword = z
@@ -364,7 +409,7 @@ export const ownerOverview = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(100);
     if (data.q.trim()) users = users.ilike("login", `%${data.q.trim().replace(/[%_]/g, "")}%`);
-    const [u, l, r, b, s, set, counts, wl] = await Promise.all([
+    const [u, l, r, b, s, set, counts, wl, rc] = await Promise.all([
       users,
       db
         .from("listings")
@@ -377,6 +422,11 @@ export const ownerOverview = createServerFn({ method: "POST" })
       db.from("settings").select("value").eq("key", "verification").maybeSingle(),
       siteCounts(),
       db.from("waitlist").select("id", { count: "exact", head: true }),
+      db
+        .from("release_codes")
+        .select("id, code, plan, status, used_login, used_at, plan_expires_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(300),
     ]);
     const logins = new Map<string, string>();
     const { data: allAcc } = await db.from("accounts").select("user_id, login");
@@ -387,6 +437,7 @@ export const ownerOverview = createServerFn({ method: "POST" })
       reports: r.data ?? [],
       bans: b.data ?? [],
       support: s.data ?? [],
+      codes: rc.data ?? [],
       verification: (set.data?.value ?? "on") === "on",
       counts: { ...counts, siteLimit: SITE_LIMIT, channelLimit: CHANNEL_LIMIT, waitlist: wl.count ?? 0 },
     };
@@ -406,6 +457,25 @@ export const ownerGenerate = createServerFn({ method: "POST" })
       deviceId: "",
       ...(data.contact ? { contact: data.contact } : {}),
     });
+  });
+
+export const ownerCreateReleaseCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ plan: z.enum(OWNER_PLANS) }).parse(d))
+  .handler(async ({ data, context }) => {
+    await assertOwner(context.userId);
+    return createReleaseCode(data.plan);
+  });
+
+/** Cancel only touches ATIVO codes; there is no way to turn a USADO or CANCELADO code back on. */
+export const ownerReleaseCodeAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid(), action: z.enum(["cancel", "delete"]) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const db = await assertOwner(context.userId);
+    if (data.action === "delete") await db.from("release_codes").delete().eq("id", data.id);
+    else await db.from("release_codes").update({ status: "cancelled" }).eq("id", data.id).eq("status", "active");
+    return { ok: true };
   });
 
 export const ownerSetPlan = createServerFn({ method: "POST" })

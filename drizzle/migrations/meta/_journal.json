@@ -15,6 +15,13 @@
       "when": 1796068728626,
       "tag": "0001_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796172138034,
+      "tag": "0002_create_release_codes",
+      "breakpoints": true
     }
   ]
 }

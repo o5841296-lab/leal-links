@@ -24,6 +24,44 @@ export const PUBLIC_VIP_PLANS = ["semanal", "mensal", "bimestral", "canal_vip"] 
 /** Plans the owner can grant. */
 export const OWNER_PLANS = ["semanal", "mensal", "bimestral", "canal_vip", "infinito"] as const;
 
+/** Fields an account gets when a plan is released (by the owner or by a release code). */
+export function planGrant(plan: PlanId, now: Date = new Date()) {
+  const rule = PLAN_RULES[plan];
+  return {
+    plan,
+    status: "active",
+    groups_limit: rule.groups,
+    channels_limit: rule.channels,
+    vip_limit: rule.vip,
+    groups_used: 0,
+    channels_used: 0,
+    vip_used: 0,
+    purchased_at: now.toISOString(),
+    expires_at: rule.days ? new Date(now.getTime() + rule.days * 86400000).toISOString() : null,
+  };
+}
+
+// ---------- one-time release codes (REF-XXXX-XXXX) ----------
+export const RELEASE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const INVALID_RELEASE_CODE = "Código inválido ou já utilizado";
+
+export function formatReleaseCode(chars: string): string {
+  return `REF-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
+}
+
+export function normalizeReleaseCode(typed: string): string {
+  return typed.trim().toUpperCase();
+}
+
+/** Only a code that was never used and not cancelled can be redeemed. */
+export function canRedeem(status: string): boolean {
+  return status === "active";
+}
+
+export function releaseCodeStatusLabel(status: string): string {
+  return status === "active" ? "ATIVO" : status === "used" ? "USADO" : "CANCELADO";
+}
+
 export const SITE_LIMIT = 8000;
 export const CHANNEL_LIMIT = 500;
 

@@ -35,4 +35,5 @@ use the editor.
 - Plan rules live in `src/lib/plans.ts` (tested in src/test/plans.test.ts); "infinito" must never appear in customer-facing lists.
 - Photos are stored as resized JPEG data URLs on the row — the workspace blocks public storage buckets.
 - The owner is one auth user whose email is derived from the `OWNER_CODE` secret (`ownerEmail`), created lazily by `ensureOwner`, which also strips admin from everyone else; `OWNER_INITIAL_PASSWORD` and `OWNER_RECOVERY_CODE` are secrets too — owner credentials never live in code and no customer login can become admin.
+- Release codes (`release_codes`, REF-XXXX-XXXX) are single-use: redeeming claims the row with an update filtered on `status = active`, and no function ever sets a code back to active after use — two customers can never share one code.
 - Every password field uses `PasswordInput` (show/hide eye) — the user wants the eye everywhere.
