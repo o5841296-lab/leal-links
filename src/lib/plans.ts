@@ -1,28 +1,36 @@
-// Client-safe plan rules for Leal Links. "infinito" is secret: never list it in client-facing choices.
+// Client-safe plan rules for REF LINKS. "infinito" is secret: never list it in client-facing choices.
+export const SITE_NAME = "REF LINKS";
+export const SITE_SLOGAN = "REF LINKS - A referência em links.";
+export const VIP_MORE = "Vire VIP pra colocar mais";
+
 export type PlanId = "normal" | "semanal" | "mensal" | "bimestral" | "canal_vip" | "infinito";
 
 export interface PlanRule {
   label: string;
-  groups: number;
+  /** How many groups the plan allows; null means as many as the customer wants. */
+  groups: number | null;
+  /** Always 0: the site lists groups only. Kept because the accounts table still has the column. */
   channels: number;
-  vip: number;
+  /** How many groups get the VIP highlight; null means all of them. */
+  vip: number | null;
   days: number | null;
   price: number;
 }
 
 export const PLAN_RULES: Record<PlanId, PlanRule> = {
-  normal: { label: "NORMAL", groups: 1, channels: 1, vip: 0, days: null, price: 0 },
-  semanal: { label: "SEMANAL", groups: 1, channels: 0, vip: 1, days: 7, price: 10 },
-  mensal: { label: "MENSAL", groups: 6, channels: 0, vip: 2, days: 30, price: 25 },
-  bimestral: { label: "2 MESES", groups: 7, channels: 0, vip: 2, days: 60, price: 45 },
-  canal_vip: { label: "CANAL VIP", groups: 0, channels: 1, vip: 1, days: 30, price: 10 },
-  infinito: { label: "VIP", groups: 7, channels: 1, vip: 2, days: null, price: 0 },
+  normal: { label: "NORMAL", groups: 1, channels: 0, vip: 0, days: null, price: 0 },
+  semanal: { label: "SEMANAL", groups: null, channels: 0, vip: null, days: 7, price: 10 },
+  mensal: { label: "MENSAL", groups: null, channels: 0, vip: null, days: 30, price: 25 },
+  bimestral: { label: "2 MESES", groups: null, channels: 0, vip: null, days: 60, price: 45 },
+  // Legacy plan from when the site had channels: no longer offered, existing holders count as VIP.
+  canal_vip: { label: "VIP", groups: null, channels: 0, vip: null, days: 30, price: 10 },
+  infinito: { label: "VIP", groups: null, channels: 0, vip: null, days: null, price: 0 },
 };
 
 /** VIP plans a customer can request (never infinito). */
-export const PUBLIC_VIP_PLANS = ["semanal", "mensal", "bimestral", "canal_vip"] as const;
+export const PUBLIC_VIP_PLANS = ["semanal", "mensal", "bimestral"] as const;
 /** Plans the owner can grant. */
-export const OWNER_PLANS = ["semanal", "mensal", "bimestral", "canal_vip", "infinito"] as const;
+export const OWNER_PLANS = ["semanal", "mensal", "bimestral", "infinito"] as const;
 
 /** Fields an account gets when a plan is released (by the owner or by a release code). */
 export function planGrant(plan: PlanId, now: Date = new Date()) {
@@ -30,9 +38,9 @@ export function planGrant(plan: PlanId, now: Date = new Date()) {
   return {
     plan,
     status: "active",
-    groups_limit: rule.groups,
+    groups_limit: rule.groups ?? 0,
     channels_limit: rule.channels,
-    vip_limit: rule.vip,
+    vip_limit: rule.vip ?? 0,
     groups_used: 0,
     channels_used: 0,
     vip_used: 0,
@@ -63,18 +71,22 @@ export function releaseCodeStatusLabel(status: string): string {
 }
 
 export const SITE_LIMIT = 8000;
-export const CHANNEL_LIMIT = 500;
 
-export const CATEGORIES = [
-  "VENDAS",
-  "NAMORO",
-  "JOGOS",
-  "NOTÍCIAS",
-  "FIGURINHAS",
-  "AMIZADE",
-  "RESTRITO",
-  "OUTROS",
-] as const;
+/** Same list for WhatsApp and Telegram groups. "+DEZOITO" is always written exactly like this. */
+export const CATEGORIES = ["JOGOS", "MÚSICA", "RESENHA", "FUTEBOL", "FILMES", "MEMES", "+DEZOITO", "OUTROS"] as const;
+
+/** Which app a group link opens, for the green WhatsApp / blue Telegram tag. */
+export function linkPlatform(link: string): "whatsapp" | "telegram" | null {
+  let host = "";
+  try {
+    host = new URL(link).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (host === "t.me" || host === "telegram.me" || host === "telegram.dog" || host.endsWith(".t.me")) return "telegram";
+  if (host === "wa.me" || host === "whatsapp.com" || host.endsWith(".whatsapp.com")) return "whatsapp";
+  return null;
+}
 
 export const REPORT_REASONS = ["Conteúdo ilegal", "Golpe", "Spam", "Outro"] as const;
 export const REPORTS_TO_PAUSE = 3;
@@ -98,15 +110,23 @@ export function isVipActive(a: AccountState, now: Date = new Date()): boolean {
   return new Date(a.expires_at).getTime() > now.getTime();
 }
 
-/** Whether the account may still create a listing of this kind. */
-export function canCreate(
-  a: AccountState & { groups_limit: number; channels_limit: number; groups_used: number; channels_used: number },
-  kind: "grupo" | "canal",
-  now: Date = new Date(),
-): boolean {
-  if (a.banned || a.status !== "active") return false;
-  if (a.plan !== "normal" && !isVipActive(a, now)) return false;
-  return kind === "grupo" ? a.groups_used < a.groups_limit : a.channels_used < a.channels_limit;
+/** How many groups the account may have right now; null means no limit. Without an active VIP it is always 1. */
+export function groupLimit(a: AccountState, now: Date = new Date()): number | null {
+  if (!isVipActive(a, now)) return PLAN_RULES.normal.groups;
+  return isPlanId(a.plan) ? PLAN_RULES[a.plan].groups : PLAN_RULES.normal.groups;
+}
+
+/** Whether the account, already holding groupCount groups, may add one more. */
+export function canCreateGroup(a: AccountState, groupCount: number, now: Date = new Date()): boolean {
+  if (a.banned) return false;
+  const limit = groupLimit(a, now);
+  return limit === null || groupCount < limit;
+}
+
+/** Whether a group shows the VIP highlight: the owner's VIP must be active, and the plan must cover this group. */
+export function showsAsVip(a: AccountState, flagged: boolean, now: Date = new Date()): boolean {
+  if (!isVipActive(a, now)) return false;
+  return isPlanId(a.plan) && PLAN_RULES[a.plan].vip === null ? true : flagged;
 }
 
 /** Days until expiry warning: returns 3, 1, 0 (today) or null. */

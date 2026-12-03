@@ -82,9 +82,9 @@ export async function createAccount(opts: {
       login,
       plan: opts.plan,
       status: active ? "active" : "pending",
-      groups_limit: rule.groups,
+      groups_limit: rule.groups ?? 0,
       channels_limit: rule.channels,
-      vip_limit: rule.vip,
+      vip_limit: rule.vip ?? 0,
       purchased_at: active && opts.plan !== "normal" ? now.toISOString() : null,
       expires_at: active && rule.days ? new Date(now.getTime() + rule.days * 86400000).toISOString() : null,
       ip: opts.ip,
@@ -98,6 +98,31 @@ export async function createAccount(opts: {
     return { login, password, status: active ? "active" : "pending", plan: opts.plan };
   }
   throw new Error("Não foi possível gerar o código, tente de novo.");
+}
+
+/**
+ * First visit of someone who signed up with Google or e-mail + password: gives them a NORMAL account.
+ * The account's login is their e-mail.
+ */
+export async function createEmailAccount(userId: string, ip: string, deviceId: string) {
+  const db = await admin();
+  const { data } = await db.auth.admin.getUserById(userId);
+  const email = data.user?.email?.toLowerCase();
+  if (!email) return null;
+  await db.from("accounts").insert({
+    user_id: userId,
+    login: email,
+    plan: "normal",
+    status: "active",
+    groups_limit: 1,
+    channels_limit: 0,
+    vip_limit: 0,
+    ip,
+    device_id: deviceId,
+  });
+  // Read back instead of trusting the insert: two tabs opening at once both land on the same row.
+  const { data: acc } = await db.from("accounts").select("*").eq("user_id", userId).maybeSingle();
+  return acc;
 }
 
 /** Creates a unique one-time release code worth the chosen plan. */
@@ -115,9 +140,8 @@ export async function createReleaseCode(plan: PlanId) {
 
 export async function siteCounts() {
   const db = await admin();
-  const total = await db.from("listings").select("id", { count: "exact", head: true });
-  const channels = await db.from("listings").select("id", { count: "exact", head: true }).eq("kind", "canal");
-  return { total: total.count ?? 0, channels: channels.count ?? 0 };
+  const total = await db.from("listings").select("id", { count: "exact", head: true }).eq("kind", "grupo");
+  return { total: total.count ?? 0 };
 }
 
 // ---------- owner sign-in ----------

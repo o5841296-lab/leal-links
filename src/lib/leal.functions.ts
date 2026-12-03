@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   admin,
   createAccount,
+  createEmailAccount,
   createReleaseCode,
   ensureOwner,
   isBlocked,
@@ -15,20 +16,21 @@ import {
 import { newPasswordError } from "./owner";
 import {
   CATEGORIES,
-  CHANNEL_LIMIT,
   INVALID_RELEASE_CODE,
   OWNER_PLANS,
   PLAN_RULES,
-  PUBLIC_VIP_PLANS,
   REPORTS_TO_PAUSE,
   REPORT_REASONS,
   SITE_LIMIT,
-  canCreate,
+  VIP_MORE,
+  canCreateGroup,
   canRedeem,
+  groupLimit,
   isPlanId,
   isVipActive,
   normalizeReleaseCode,
   planGrant,
+  showsAsVip,
 } from "./plans";
 
 const photoSchema = z
@@ -39,7 +41,6 @@ const photoSchema = z
 
 export interface PublicListing {
   id: string;
-  kind: string;
   name: string;
   category: string;
   link: string;
@@ -60,7 +61,7 @@ export const getPublicConfig = createServerFn({ method: "GET" }).handler(async (
 
 export const listListings = createServerFn({ method: "GET" })
   .inputValidator((d) =>
-    z.object({ kind: z.enum(["grupo", "canal", "all"]), category: z.string().max(40), q: z.string().max(80) }).parse(d),
+z.object({ category: z.string().max(40), q: z.string().max(80) }).parse(d),
   )
   .handler(async ({ data }): Promise<PublicListing[]> => {
     const db = await admin();
@@ -68,31 +69,34 @@ export const listListings = createServerFn({ method: "GET" })
       .from("listings")
       .select("id, kind, name, category, link, photo_url, is_vip, views, joins, owner_id, created_at")
       .eq("status", "active")
+      .eq("kind", "grupo")
       .order("created_at", { ascending: false })
       .limit(300);
-    if (data.kind !== "all") query = query.eq("kind", data.kind);
     if (data.category && data.category !== "TODOS") query = query.eq("category", data.category);
     if (data.q.trim()) query = query.ilike("name", `%${data.q.trim().replace(/[%_]/g, "")}%`);
     const { data: rows } = await query;
     const list = rows ?? [];
-    const ownerIds = [...new Set(list.filter((r) => r.is_vip).map((r) => r.owner_id))];
-    const vipOwners = new Set<string>();
+    const ownerIds = [...new Set(list.map((r) => r.owner_id))];
+    const owners = new Map<string, { plan: string; status: string; expires_at: string | null; banned: boolean }>();
     if (ownerIds.length) {
       const { data: accs } = await db
         .from("accounts")
         .select("user_id, plan, status, expires_at, banned")
         .in("user_id", ownerIds);
-      for (const a of accs ?? []) if (isVipActive(a)) vipOwners.add(a.user_id);
+      for (const a of accs ?? []) owners.set(a.user_id, a);
     }
+    const vipOf = (r: { owner_id: string; is_vip: boolean }) => {
+      const owner = owners.get(r.owner_id);
+      return !!owner && showsAsVip(owner, r.is_vip);
+    };
     return list
       .map((r) => ({
         id: r.id,
-        kind: r.kind,
         name: r.name,
         category: r.category,
         link: r.link,
         photo_url: r.photo_url,
-        vip: r.is_vip && vipOwners.has(r.owner_id),
+        vip: vipOf(r),
         views: r.views,
         joins: r.joins,
       }))
@@ -114,21 +118,6 @@ export const trackJoin = createServerFn({ method: "POST" })
     const db = await admin();
     await db.rpc("increment_joins", { _id: data.id });
     return { ok: true };
-  });
-
-export const generateCode = createServerFn({ method: "POST" })
-  .inputValidator((d) =>
-    z
-      .object({ plan: z.enum(["normal", ...PUBLIC_VIP_PLANS]), deviceId: z.string().max(80) })
-      .parse(d),
-  )
-  .handler(async ({ data }) => {
-    const ip = requestIp();
-    if (await isBlocked(ip, data.deviceId)) return { error: "Seu acesso foi bloqueado" as const };
-    const counts = await siteCounts();
-    if (counts.total >= SITE_LIMIT) return { error: "Vagas esgotadas, entre na lista de espera" as const };
-    const res = await createAccount({ plan: data.plan, activate: false, ip, deviceId: data.deviceId });
-    return { ok: res };
   });
 
 export const checkAccess = createServerFn({ method: "POST" })
@@ -187,52 +176,71 @@ export const getMe = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = await admin();
     const ip = requestIp();
-    const { data: acc } = await db.from("accounts").select("*").eq("user_id", context.userId).maybeSingle();
     const { data: role } = await db
       .from("user_roles")
       .select("id")
       .eq("user_id", context.userId)
       .eq("role", "admin")
       .maybeSingle();
-    if (!acc) return { account: null, isOwner: !!role, listings: [], support: [] };
+    const { data: found } = await db.from("accounts").select("*").eq("user_id", context.userId).maybeSingle();
+    let acc = found;
+    if (!acc) {
+      // The owner signs in only for the panel and never gets a customer account.
+      if (role) return { account: null, isOwner: true, listings: [], support: [], codes: [] };
+      if (await isBlocked(ip, data.deviceId)) return { banned: true as const };
+      acc = await createEmailAccount(context.userId, ip, data.deviceId);
+      if (!acc) return { account: null, isOwner: false, listings: [], support: [], codes: [] };
+    }
     if (acc.banned || (!role && (await isBlocked(ip, data.deviceId)))) {
       return { banned: true as const };
     }
     await db.from("accounts").update({ ip, device_id: data.deviceId }).eq("user_id", context.userId);
     const { data: listings } = await db
       .from("listings")
-      .select("id, kind, name, category, link, photo_url, is_vip, views, joins, status, created_at")
+      .select("id, name, category, link, photo_url, is_vip, views, joins, status, created_at")
       .eq("owner_id", context.userId)
+      .eq("kind", "grupo")
       .order("created_at", { ascending: false });
     const { data: support } = await db
       .from("support_messages")
       .select("id, body, image_url, reply, replied_at, created_at")
       .eq("user_id", context.userId)
       .order("created_at", { ascending: false });
+    const { data: codes } = await db
+      .from("release_codes")
+      .select("id, code, plan, used_at, plan_expires_at")
+      .eq("used_by", context.userId)
+      .order("used_at", { ascending: false });
     const vipActive = isVipActive(acc);
+    const groupCount = (listings ?? []).length;
+    // infinito is shown to the customer only as VIP
+    const label = (plan: string) => (isPlanId(plan) ? PLAN_RULES[plan].label : plan.toUpperCase());
     return {
       account: {
         login: acc.login,
-        // infinito is shown to the customer only as VIP
-        plan: acc.plan === "infinito" ? "VIP" : PLAN_RULES[acc.plan as keyof typeof PLAN_RULES]?.label ?? acc.plan,
+        plan: label(acc.plan),
         isInfinite: acc.plan === "infinito",
         rawPlanIsNormal: acc.plan === "normal",
         status: acc.status,
         vipActive,
-        groups_limit: acc.groups_limit,
-        channels_limit: acc.channels_limit,
-        vip_limit: acc.vip_limit,
-        groups_used: acc.groups_used,
-        channels_used: acc.channels_used,
-        vip_used: acc.vip_used,
+        groupCount,
+        groupLimit: groupLimit(acc),
         purchased_at: acc.purchased_at,
         expires_at: acc.plan === "infinito" ? null : acc.expires_at,
-        canGroup: canCreate(acc, "grupo"),
-        canChannel: canCreate(acc, "canal"),
+        canGroup: canCreateGroup(acc, groupCount),
       },
       isOwner: !!role,
-      listings: (listings ?? []).map((l) => ({ ...l, is_vip: l.is_vip && vipActive })),
+      listings: (listings ?? []).map((l) => ({ ...l, is_vip: showsAsVip(acc, l.is_vip) })),
       support: support ?? [],
+      codes: (codes ?? []).map((c) => ({
+        id: c.id,
+        code: c.code,
+        plan: label(c.plan),
+        used_at: c.used_at,
+        // A code for the secret plan shows no end date, like the plan itself.
+        expires_at: c.plan === "infinito" ? null : c.plan_expires_at,
+        forever: c.plan === "infinito",
+      })),
     };
   });
 
@@ -241,12 +249,10 @@ export const createListing = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
-        kind: z.enum(["grupo", "canal"]),
         name: z.string().trim().min(2).max(80),
         category: z.enum(CATEGORIES),
         link: z.string().trim().url().max(300),
         photo: photoSchema,
-        vip: z.boolean(),
       })
       .parse(d),
   )
@@ -254,34 +260,25 @@ export const createListing = createServerFn({ method: "POST" })
     const db = await admin();
     const { data: acc } = await db.from("accounts").select("*").eq("user_id", context.userId).maybeSingle();
     if (!acc || acc.banned) return { error: "Seu acesso foi bloqueado" };
-    if (acc.status === "pending") return { error: "Aguardando pagamento. Chame no WhatsApp para liberar." };
-    if (!canCreate(acc, data.kind)) {
-      if (acc.plan !== "normal" && !isVipActive(acc)) return { error: "Seu VIP venceu. Renove para criar novos." };
-      return { error: "Seu código já foi usado por completo." };
-    }
+    const { count } = await db
+      .from("listings")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", context.userId)
+      .eq("kind", "grupo");
+    if (!canCreateGroup(acc, count ?? 0)) return { error: VIP_MORE };
     const counts = await siteCounts();
-    if (counts.total >= SITE_LIMIT || (data.kind === "canal" && counts.channels >= CHANNEL_LIMIT)) {
-      return { error: "Vagas esgotadas, entre na lista de espera" };
-    }
-    const markVip = data.vip && isVipActive(acc) && acc.vip_used < acc.vip_limit;
+    if (counts.total >= SITE_LIMIT) return { error: "Vagas esgotadas, entre na lista de espera" };
     const { error } = await db.from("listings").insert({
       owner_id: context.userId,
-      kind: data.kind,
+      kind: "grupo",
       name: data.name,
       category: data.category,
       link: data.link,
       photo_url: data.photo ?? null,
-      is_vip: markVip,
+      is_vip: isVipActive(acc),
     });
     if (error) return { error: "Não foi possível salvar." };
-    await db
-      .from("accounts")
-      .update({
-        groups_used: acc.groups_used + (data.kind === "grupo" ? 1 : 0),
-        channels_used: acc.channels_used + (data.kind === "canal" ? 1 : 0),
-        vip_used: acc.vip_used + (markVip ? 1 : 0),
-      })
-      .eq("user_id", context.userId);
+    await db.from("accounts").update({ groups_used: acc.groups_used + 1 }).eq("user_id", context.userId);
     return { ok: true };
   });
 
@@ -405,7 +402,7 @@ export const ownerOverview = createServerFn({ method: "POST" })
     const db = await assertOwner(context.userId);
     let users = db
       .from("accounts")
-      .select("user_id, login, plan, status, expires_at, purchased_at, groups_used, groups_limit, vip_used, vip_limit, banned, contact, created_at")
+      .select("user_id, login, plan, status, expires_at, purchased_at, banned, contact, created_at")
       .order("created_at", { ascending: false })
       .limit(100);
     if (data.q.trim()) users = users.ilike("login", `%${data.q.trim().replace(/[%_]/g, "")}%`);
@@ -413,7 +410,8 @@ export const ownerOverview = createServerFn({ method: "POST" })
       users,
       db
         .from("listings")
-        .select("id, owner_id, kind, name, category, link, is_vip, status, report_count, views, joins, created_at")
+        .select("id, owner_id, name, category, link, is_vip, status, report_count, views, joins, created_at")
+        .eq("kind", "grupo")
         .order("created_at", { ascending: false })
         .limit(300),
       db.from("reports").select("id, listing_id, reason, details, created_at").eq("resolved", false).order("created_at", { ascending: false }),
@@ -439,14 +437,14 @@ export const ownerOverview = createServerFn({ method: "POST" })
       support: s.data ?? [],
       codes: rc.data ?? [],
       verification: (set.data?.value ?? "on") === "on",
-      counts: { ...counts, siteLimit: SITE_LIMIT, channelLimit: CHANNEL_LIMIT, waitlist: wl.count ?? 0 },
+      counts: { ...counts, siteLimit: SITE_LIMIT, waitlist: wl.count ?? 0 },
     };
   });
 
 export const ownerGenerate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({ plan: z.enum(["normal", ...OWNER_PLANS]), contact: z.string().max(80).optional() }).parse(d),
+z.object({ plan: z.enum(["normal", ...OWNER_PLANS]), contact: z.string().max(80).optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {
     await assertOwner(context.userId);
@@ -483,23 +481,7 @@ export const ownerSetPlan = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ userId: z.string().uuid(), plan: z.enum(OWNER_PLANS) }).parse(d))
   .handler(async ({ data, context }) => {
     const db = await assertOwner(context.userId);
-    const rule = PLAN_RULES[data.plan];
-    const now = new Date();
-    await db
-      .from("accounts")
-      .update({
-        plan: data.plan,
-        status: "active",
-        groups_limit: rule.groups,
-        channels_limit: rule.channels,
-        vip_limit: rule.vip,
-        groups_used: 0,
-        channels_used: 0,
-        vip_used: 0,
-        purchased_at: now.toISOString(),
-        expires_at: rule.days ? new Date(now.getTime() + rule.days * 86400000).toISOString() : null,
-      })
-      .eq("user_id", data.userId);
+    await db.from("accounts").update(planGrant(data.plan)).eq("user_id", data.userId);
     // Existing groups lose old VIP marks; the new plan's VIP slots start fresh.
     await db.from("listings").update({ is_vip: false }).eq("owner_id", data.userId);
     return { ok: true };
