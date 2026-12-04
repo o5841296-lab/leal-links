@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ownerChangePassword, ownerCheckRecovery, ownerPrepare, ownerRecover } from "@/lib/leal.functions";
 import { newPasswordError, ownerEmail } from "@/lib/owner";
 import { PasswordInput } from "./PasswordInput";
-import { useLeal } from "./AppShell";
+import { useLeal } from "./leal-context";
 
 const WRONG = "Código ou senha do dono incorretos";
 const formClass = "mx-auto max-w-sm space-y-4 rounded-lg border border-border bg-card p-6";

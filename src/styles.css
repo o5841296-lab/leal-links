@@ -77,6 +77,8 @@
   --color-vip-purple: var(--vip-purple);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-whatsapp: var(--whatsapp);
+  --color-telegram: var(--telegram);
   --font-display: "Oswald", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
@@ -108,7 +110,9 @@
   --vip-strong: oklch(0.5 0.22 262);
   --vip-purple: oklch(0.62 0.2 300);
   --success: oklch(0.7 0.17 150);
-  --warning: oklch(0.8 0.16 80);
+  --warning: oklch(0.72 0.17 35);
+  --whatsapp: oklch(0.74 0.19 150);
+  --telegram: oklch(0.72 0.14 235);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -140,3 +144,4 @@
 
 @utility shadow-gerar { box-shadow: var(--shadow-gerar); }
 @utility shadow-vip { box-shadow: var(--shadow-vip); }
+@utility bg-cover-brand { background-image: linear-gradient(135deg, var(--vip-strong), var(--primary)); }

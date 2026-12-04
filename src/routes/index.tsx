@@ -6,10 +6,10 @@ import { Waitlist } from "@/components/leal/Waitlist";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Leal Links — Divulgue seu link aqui na Leal" },
-      { name: "description", content: "Grupos e canais divulgados na Leal Links. Gere seu código grátis ou VIP." },
-      { property: "og:title", content: "Leal Links" },
-      { property: "og:description", content: "Divulgue seu link aqui na Leal" },
+      { title: "REF LINKS - A referência em links" },
+      { name: "description", content: "Grupos de WhatsApp e Telegram por categoria. Entre sem cadastro ou divulgue o seu grupo no REF LINKS." },
+      { property: "og:title", content: "REF LINKS" },
+      { property: "og:description", content: "REF LINKS - A referência em links." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -22,11 +22,11 @@ function Index() {
     <div className="space-y-12">
       <Waitlist />
       <section className="space-y-4">
-        <div className="flex items-end justify-between">
+        <div className="flex items-end justify-between gap-3">
           <h2 className="font-display text-2xl tracking-wider">EM DESTAQUE</h2>
-          <Link to="/grupos" className="text-sm text-primary">Ver todos →</Link>
+          <Link to="/grupos" className="shrink-0 text-sm text-primary">Ver todos →</Link>
         </div>
-        <ListingsBrowser kind="all" limit={12} />
+        <ListingsBrowser limit={12} />
       </section>
       <PlansSection />
     </div>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Search, Eye, Users, Flag, Crown } from "lucide-react";
+import { Search, Eye, Users, Flag, BadgeCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,10 +11,10 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Eagle, ListingPhoto } from "./Eagle";
 import { listListings, reportListing, trackJoin, trackViews, type PublicListing } from "@/lib/leal.functions";
-import { CATEGORIES, REPORT_REASONS } from "@/lib/plans";
+import { CATEGORIES, REPORT_REASONS, linkPlatform } from "@/lib/plans";
 import { fmtNum } from "@/lib/client-utils";
 
-export function ListingsBrowser({ kind, limit }: { kind: "grupo" | "canal" | "all"; limit?: number }) {
+export function ListingsBrowser({ limit }: { limit?: number }) {
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [cat, setCat] = useState("TODOS");
@@ -28,8 +28,8 @@ export function ListingsBrowser({ kind, limit }: { kind: "grupo" | "canal" | "al
   }, [q]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["listings", kind, cat, debounced],
-    queryFn: () => list({ data: { kind, category: cat, q: debounced } }),
+    queryKey: ["listings", cat, debounced],
+    queryFn: () => list({ data: { category: cat, q: debounced } }),
   });
   const items = limit ? (data ?? []).slice(0, limit) : (data ?? []);
 
@@ -47,7 +47,7 @@ export function ListingsBrowser({ kind, limit }: { kind: "grupo" | "canal" | "al
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={kind === "canal" ? "Pesquisar canal..." : "Pesquisar grupo..."}
+          placeholder="Pesquisar grupo..."
           className="h-12 pl-9"
         />
       </div>
@@ -70,7 +70,7 @@ export function ListingsBrowser({ kind, limit }: { kind: "grupo" | "canal" | "al
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
           <Eagle className="h-12 w-12 opacity-40" />
-          <p>Nenhum link encontrado ainda. Seja o primeiro a divulgar!</p>
+          <p>Nenhum grupo encontrado ainda. Seja o primeiro a divulgar!</p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -80,6 +80,21 @@ export function ListingsBrowser({ kind, limit }: { kind: "grupo" | "canal" | "al
         </div>
       )}
     </div>
+  );
+}
+
+/** Green tag for WhatsApp groups, blue for Telegram. */
+export function PlatformTag({ link }: { link: string }) {
+  const platform = linkPlatform(link);
+  if (!platform) return null;
+  return (
+    <span
+      className={`rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-background ${
+        platform === "whatsapp" ? "bg-whatsapp" : "bg-telegram"
+      }`}
+    >
+      {platform === "whatsapp" ? "WhatsApp" : "Telegram"}
+    </span>
   );
 }
 
@@ -94,7 +109,7 @@ function ListingCard({ l }: { l: PublicListing }) {
     >
       {l.vip && (
         <div className="flex items-center justify-center gap-1 bg-primary py-1 font-display text-xs tracking-widest text-primary-foreground">
-          <Crown className="h-3 w-3" /> VIP
+          <BadgeCheck className="h-3 w-3" /> VIP
         </div>
       )}
       <div className="flex gap-3 p-4">
@@ -103,8 +118,9 @@ function ListingCard({ l }: { l: PublicListing }) {
         </div>
         <div className="min-w-0">
           <h3 className="truncate font-display text-lg tracking-wide">{l.name}</h3>
-          <p className="text-xs text-muted-foreground">
-            {l.kind === "canal" ? "Canal" : "Grupo"} · {l.category}
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <PlatformTag link={l.link} />
+            <span>{l.category}</span>
           </p>
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> {fmtNum(l.views)} viram</span>
@@ -115,7 +131,7 @@ function ListingCard({ l }: { l: PublicListing }) {
       <div className="mt-auto grid grid-cols-[1fr_auto] gap-2 p-4 pt-0">
         <Button asChild onClick={() => join({ data: { id: l.id } }).catch(() => {})}>
           <a href={l.link} target="_blank" rel="noreferrer nofollow">
-            {l.kind === "canal" ? "ENTRAR NO CANAL" : "ENTRAR NO GRUPO"}
+            ENTRAR NO GRUPO
           </a>
         </Button>
         <Button variant="outline" size="icon" aria-label="Denunciar" onClick={() => setReportOpen(true)}>

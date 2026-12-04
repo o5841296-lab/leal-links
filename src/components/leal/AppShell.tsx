@@ -1,37 +1,29 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { toast } from "sonner";
-import { ShieldCheck, Copy, MessageCircle, Crown, Sparkles } from "lucide-react";
+import { ShieldCheck, UserPlus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Eagle } from "./Eagle";
-import { generateCode, getPublicConfig } from "@/lib/leal.functions";
-import { deviceId } from "@/lib/client-utils";
-import { PLAN_RULES, PUBLIC_VIP_PLANS, PIX_KEY, whatsappLink, type PlanId } from "@/lib/plans";
+import capa from "@/assets/ref-links-capa.webp.asset.json";
+import perfil from "@/assets/ref-links-perfil.webp.asset.json";
+import { AuthPanel } from "./AuthPanel";
+import { AFTER_LOGIN_KEY, LealCtx, useLeal, type AuthMode } from "./leal-context";
+import { getPublicConfig } from "@/lib/leal.functions";
+import { useSession } from "@/hooks/use-session";
+import { SITE_NAME, SITE_SLOGAN } from "@/lib/plans";
 
-type VipPlan = (typeof PUBLIC_VIP_PLANS)[number];
-
-interface Ctx {
-  verify: () => Promise<void>;
-  openGenerate: (start?: "normal" | VipPlan) => void;
-}
-const LealCtx = createContext<Ctx | null>(null);
-export function useLeal() {
-  const c = useContext(LealCtx);
-  if (!c) throw new Error("useLeal outside provider");
-  return c;
-}
+export { useLeal };
 
 const NAV = [
   { to: "/", label: "INÍCIO" },
   { to: "/grupos", label: "GRUPOS" },
-  { to: "/canais", label: "CANAIS" },
   { to: "/minha-area", label: "MINHA ÁREA" },
   { to: "/painel", label: "PAINEL DO DONO" },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const { session, ready } = useSession();
   const [verifying, setVerifying] = useState(false);
   const enabled = useRef(true);
   const passed = useRef(false);
@@ -49,35 +41,66 @@ export function AppShell({ children }: { children: ReactNode }) {
     setVerifying(false);
   }, []);
 
-  const [genOpen, setGenOpen] = useState(false);
-  const [genStart, setGenStart] = useState<"normal" | VipPlan | undefined>();
-  const openGenerate = useCallback((start?: "normal" | VipPlan) => {
-    setGenStart(start);
-    setGenOpen(true);
-  }, []);
+  const [auth, setAuth] = useState<{ mode: AuthMode; n: number } | null>(null);
+  const openAuth = useCallback((mode: AuthMode = "choose") => setAuth((a) => ({ mode, n: (a?.n ?? 0) + 1 })), []);
+
+  const signedIn = !!session;
+  const divulgar = useCallback(() => {
+    if (signedIn) void navigate({ to: "/minha-area" });
+    else openAuth();
+  }, [signedIn, navigate, openAuth]);
+
+  // After CRIAR CONTA / ENTRAR (Google included), go straight to Minha Área.
+  useEffect(() => {
+    if (!signedIn || sessionStorage.getItem(AFTER_LOGIN_KEY) !== "1") return;
+    sessionStorage.removeItem(AFTER_LOGIN_KEY);
+    setAuth(null);
+    void navigate({ to: "/minha-area" });
+  }, [signedIn, navigate]);
 
   return (
-    <LealCtx.Provider value={{ verify, openGenerate }}>
-      <div className="min-h-screen bg-background text-foreground font-sans">
+    <LealCtx.Provider value={{ verify, openAuth, divulgar }}>
+      <div className="min-h-screen bg-background font-sans text-foreground">
         <header className="border-b border-border bg-card/40">
-          <div className="mx-auto max-w-6xl px-4 pt-4">
+          <div className="mx-auto max-w-6xl px-4">
+            <div className="flex min-h-14 items-center justify-end gap-2 py-2">
+              {ready && signedIn && (
+                <Button asChild size="sm" variant="secondary">
+                  <Link to="/minha-area">MINHA ÁREA</Link>
+                </Button>
+              )}
+              {ready && !signedIn && (
+                <>
+                  <Button size="sm" variant="ghost" onClick={() => openAuth("signin")}>
+                    ENTRAR
+                  </Button>
+                  <Button onClick={() => openAuth()} className="font-display tracking-wider">
+                    <UserPlus /> CRIAR CONTA
+                  </Button>
+                </>
+              )}
+            </div>
+            <Link to="/" aria-label={`${SITE_NAME} — início`} className="block">
+              {/* The whole cover always shows: the box keeps the picture's own 8:3 shape. */}
+              <div className="bg-cover-brand aspect-[8/3] w-full overflow-hidden rounded-xl">
+                <img src={capa.url} alt={SITE_NAME} width={1600} height={600} fetchPriority="high" className="size-full object-cover" />
+              </div>
+            </Link>
+            <div className="relative -mt-9 flex flex-col items-center gap-1 pb-4 text-center sm:-mt-14">
+              <div className="h-24 w-24 overflow-hidden rounded-xl border-4 border-background bg-background sm:h-32 sm:w-32">
+                <img src={perfil.url} alt="" width={512} height={512} className="size-full object-cover" />
+              </div>
+              <p className="font-display text-3xl font-bold tracking-wider">{SITE_NAME}</p>
+              <p className="text-sm text-muted-foreground">{SITE_SLOGAN}</p>
+            </div>
             <button
               type="button"
-              onClick={() => openGenerate()}
+              onClick={divulgar}
               className="w-full rounded-lg bg-gerar py-5 font-display text-3xl font-bold tracking-widest text-gerar-foreground shadow-gerar transition hover:brightness-110 sm:text-4xl"
             >
-              GERAR CÓDIGO
+              DIVULGAR AGORA
             </button>
-            <div className="flex flex-col items-center gap-1 py-4">
-              <Link to="/" className="flex items-center gap-2">
-                <Eagle className="h-10 w-10 text-primary" />
-                <span className="font-display text-3xl font-bold tracking-wider">
-                  LEAL <span className="text-primary">LINKS</span>
-                </span>
-              </Link>
-              <p className="text-sm text-muted-foreground">Divulgue seu link aqui na Leal</p>
-            </div>
-            <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-3 sm:justify-center">
+            <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 py-3 sm:justify-center">
               {NAV.map((n) => (
                 <Link
                   key={n.to}
@@ -93,11 +116,21 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
-        <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
-          Leal Links · Lealdade acima de tudo · Pagamento VIP só via PIX no WhatsApp
+        <footer className="border-t border-border px-4 py-6 text-center text-xs text-muted-foreground">
+          {SITE_SLOGAN} · Pagamento VIP só via PIX no WhatsApp
         </footer>
       </div>
-      <GenerateDialog open={genOpen} onOpenChange={setGenOpen} start={genStart} verify={verify} />
+      <Dialog open={!!auth} onOpenChange={(o) => !o && setAuth(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl tracking-wider">
+              {auth?.mode === "signin" ? "ENTRAR" : "CRIAR CONTA"}
+            </DialogTitle>
+            <DialogDescription>Só quem quer divulgar um grupo precisa de conta.</DialogDescription>
+          </DialogHeader>
+          {auth && <AuthPanel key={auth.n} initial={auth.mode} />}
+        </DialogContent>
+      </Dialog>
       {verifying && (
         <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-background/95 p-6 text-center">
           <ShieldCheck className="h-14 w-14 animate-pulse text-primary" />
@@ -106,139 +139,5 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
     </LealCtx.Provider>
-  );
-}
-
-function GenerateDialog({
-  open,
-  onOpenChange,
-  start,
-  verify,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  start: "normal" | VipPlan | undefined;
-  verify: () => Promise<void>;
-}) {
-  const gen = useServerFn(generateCode);
-  const [step, setStep] = useState<"choose" | "vip">("choose");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ login: string; password: string; status: string; plan: PlanId } | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setResult(null);
-    setError("");
-    if (start && start !== "normal") {
-      setStep("vip");
-      void run(start);
-    } else if (start === "normal") {
-      setStep("choose");
-      void run("normal");
-    } else setStep("choose");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  async function run(plan: "normal" | VipPlan) {
-    setBusy(true);
-    setError("");
-    try {
-      await verify();
-      const r = await gen({ data: { plan, deviceId: deviceId() } });
-      if ("error" in r && r.error) setError(r.error);
-      else if ("ok" in r && r.ok) setResult(r.ok);
-    } catch {
-      setError("Não foi possível gerar agora. Tente de novo.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const copyText = result ? `Leal Links\nLogin: ${result.login}\nSenha: ${result.password}` : "";
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display text-2xl tracking-wider">GERAR CÓDIGO</DialogTitle>
-          <DialogDescription>Seu login e senha são criados na hora e nunca se repetem.</DialogDescription>
-        </DialogHeader>
-
-        {error && (
-          <p className="rounded-md border border-destructive bg-destructive/15 p-3 text-center font-semibold">{error}</p>
-        )}
-
-        {busy && <p className="text-center text-muted-foreground">Gerando seu código...</p>}
-
-        {!busy && !result && step === "choose" && (
-          <div className="grid grid-cols-2 gap-3">
-            <Button size="lg" variant="secondary" className="h-20 font-display text-xl" onClick={() => run("normal")}>
-              NORMAL
-            </Button>
-            <Button size="lg" className="h-20 font-display text-xl" onClick={() => setStep("vip")}>
-              <Crown /> VIP
-            </Button>
-          </div>
-        )}
-
-        {!busy && !result && step === "vip" && (
-          <div className="grid gap-2">
-            {PUBLIC_VIP_PLANS.map((p) => (
-              <Button key={p} variant="outline" className="h-auto justify-between py-3" onClick={() => run(p)}>
-                <span className="font-display tracking-wide">
-                  {p === "canal_vip" ? "CANAL VIP" : `GRUPO VIP ${PLAN_RULES[p].label}`}
-                </span>
-                <span className="text-primary">R${PLAN_RULES[p].price}</span>
-              </Button>
-            ))}
-            <Button variant="ghost" onClick={() => setStep("choose")}>Voltar</Button>
-          </div>
-        )}
-
-        {result && (
-          <div className="space-y-3">
-            <div className="rounded-lg border border-primary bg-secondary p-4 font-mono text-lg">
-              <div>Login: <b>{result.login}</b></div>
-              <div>Senha: <b>{result.password}</b></div>
-            </div>
-            <Button
-              className="w-full"
-              onClick={() => {
-                navigator.clipboard.writeText(copyText);
-                toast.success("Login e senha copiados!");
-              }}
-            >
-              <Copy /> COPIAR LOGIN E SENHA
-            </Button>
-            {result.status === "pending" ? (
-              <div className="space-y-2 rounded-md border border-warning bg-warning/10 p-3 text-sm">
-                <p className="font-display text-base tracking-wide text-warning">PENDENTE · AGUARDANDO PAGAMENTO</p>
-                <p>
-                  Pague R${PLAN_RULES[result.plan].price} via PIX ({PIX_KEY}) e chame no WhatsApp com seu login. Assim que o dono
-                  liberar, seu VIP ativa.
-                </p>
-                <Button asChild className="w-full bg-success text-background hover:bg-success/90">
-                  <a
-                    href={whatsappLink(`Olá! Quero liberar o VIP ${PLAN_RULES[result.plan].label}. Meu login: ${result.login}`)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <MessageCircle /> CHAMAR NO WHATSAPP
-                  </a>
-                </Button>
-              </div>
-            ) : (
-              <p className="flex items-center gap-2 text-sm text-success">
-                <Sparkles className="h-4 w-4" /> Liberado! Entre na Minha Área e cadastre 1 grupo + 1 canal.
-              </p>
-            )}
-            <Button asChild variant="secondary" className="w-full" onClick={() => onOpenChange(false)}>
-              <Link to="/minha-area">IR PARA MINHA ÁREA</Link>
-            </Button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

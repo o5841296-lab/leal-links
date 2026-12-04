@@ -1,43 +1,64 @@
 import { describe, it, expect } from "vitest";
-import { canCreate, canRedeem, formatReleaseCode, isVipActive, planGrant, PLAN_RULES, PUBLIC_VIP_PLANS } from "../lib/plans";
+import {
+  CATEGORIES,
+  OWNER_PLANS,
+  PLAN_RULES,
+  PUBLIC_VIP_PLANS,
+  canCreateGroup,
+  canRedeem,
+  formatReleaseCode,
+  groupLimit,
+  isVipActive,
+  linkPlatform,
+  planGrant,
+  showsAsVip,
+} from "../lib/plans";
 
-const base = { groups_used: 0, channels_used: 0, banned: false };
 const future = new Date(Date.now() + 86400000 * 5).toISOString();
 const past = new Date(Date.now() - 1000).toISOString();
+const normal = { plan: "normal", status: "active", expires_at: null, banned: false };
+const vip = { plan: "mensal", status: "active", expires_at: future, banned: false };
+const expired = { ...vip, expires_at: past };
 
 describe("plan rules", () => {
-  it("monthly gives 6 groups with 2 VIP; 2 months gives 7 with 2; weekly 1 with 1", () => {
-    expect([PLAN_RULES.mensal.groups, PLAN_RULES.mensal.vip]).toEqual([6, 2]);
-    expect([PLAN_RULES.bimestral.groups, PLAN_RULES.bimestral.vip]).toEqual([7, 2]);
-    expect([PLAN_RULES.semanal.groups, PLAN_RULES.semanal.vip]).toEqual([1, 1]);
+  it("NORMAL places only 1 group and never expires", () => {
+    expect(canCreateGroup(normal, 0)).toBe(true);
+    expect(canCreateGroup(normal, 1)).toBe(false);
+    expect(PLAN_RULES.normal.days).toBeNull();
   });
-  it("normal allows 1 group + 1 channel and no VIP", () => {
-    expect([PLAN_RULES.normal.groups, PLAN_RULES.normal.channels, PLAN_RULES.normal.vip]).toEqual([1, 1, 0]);
+  it("VIP places as many groups as it wants", () => {
+    expect(groupLimit(vip)).toBeNull();
+    expect(canCreateGroup(vip, 250)).toBe(true);
   });
-  it("infinito is never offered to customers", () => {
+  it("every group of an active VIP is highlighted; NORMAL groups never are", () => {
+    expect(showsAsVip(vip, false)).toBe(true);
+    expect(showsAsVip(normal, true)).toBe(false);
+  });
+  it("expired VIP keeps its groups without highlight and is back to the 1-group limit", () => {
+    expect(isVipActive(expired)).toBe(false);
+    expect(showsAsVip(expired, true)).toBe(false);
+    expect(canCreateGroup(expired, 3)).toBe(false);
+  });
+  it("VIP still waiting for payment counts as NORMAL", () => {
+    expect(canCreateGroup({ ...vip, status: "pending" }, 1)).toBe(false);
+  });
+  it("a banned account cannot place groups", () => {
+    expect(canCreateGroup({ ...normal, banned: true }, 0)).toBe(false);
+  });
+  it("infinito is never offered to customers and never expires", () => {
     expect(PUBLIC_VIP_PLANS as readonly string[]).not.toContain("infinito");
-  });
-  it("pending VIP cannot create", () => {
-    const a = { ...base, plan: "mensal", status: "pending", expires_at: null, groups_limit: 6, channels_limit: 0 };
-    expect(canCreate(a, "grupo")).toBe(false);
-  });
-  it("expired VIP loses VIP and cannot create new groups", () => {
-    const a = { ...base, plan: "mensal", status: "active", expires_at: past, groups_limit: 6, channels_limit: 0 };
-    expect(isVipActive(a)).toBe(false);
-    expect(canCreate(a, "grupo")).toBe(false);
-  });
-  it("active VIP creates until the limit is used", () => {
-    const a = { ...base, plan: "mensal", status: "active", expires_at: future, groups_limit: 6, channels_limit: 0 };
-    expect(canCreate(a, "grupo")).toBe(true);
-    expect(canCreate({ ...a, groups_used: 6 }, "grupo")).toBe(false);
-  });
-  it("infinito never expires", () => {
     expect(isVipActive({ plan: "infinito", status: "active", expires_at: null })).toBe(true);
   });
-  it("normal code ends after its group is used", () => {
-    const a = { ...base, plan: "normal", status: "active", expires_at: null, groups_limit: 1, channels_limit: 1 };
-    expect(canCreate({ ...a, groups_used: 1 }, "grupo")).toBe(false);
-    expect(canCreate({ ...a, groups_used: 1 }, "canal")).toBe(true);
+  it("no channel plan is offered anywhere", () => {
+    expect([...PUBLIC_VIP_PLANS, ...OWNER_PLANS].some((p) => p.includes("canal"))).toBe(false);
+  });
+  it("categories are the agreed list, with the adult one written only as +DEZOITO", () => {
+    expect([...CATEGORIES]).toEqual(["JOGOS", "MÚSICA", "RESENHA", "FUTEBOL", "FILMES", "MEMES", "+DEZOITO", "OUTROS"]);
+  });
+  it("tags a link as WhatsApp or Telegram", () => {
+    expect(linkPlatform("https://chat.whatsapp.com/AbC123")).toBe("whatsapp");
+    expect(linkPlatform("https://t.me/meugrupo")).toBe("telegram");
+    expect(linkPlatform("https://example.com/whatsapp.com")).toBeNull();
   });
   it("release code looks like REF-XXXX-XXXX", () => {
     expect(formatReleaseCode("7K2M9Q4Z")).toBe("REF-7K2M-9Q4Z");

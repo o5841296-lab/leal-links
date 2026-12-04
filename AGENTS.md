@@ -29,8 +29,11 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 
-## Leal Links decisions
-- Accounts are Supabase auth users with synthetic emails `<login>@lealinks.app`, created only by server functions (public sign-up is disabled) — so codes are the only way in.
+## REF LINKS decisions
+- Customers sign up with Google (Lovable broker) or e-mail + password; their `accounts` row is created lazily by `getMe` with `login` = e-mail — so the ban check runs before any account exists. Legacy code accounts keep synthetic `<login>@lealinks.app` e-mails and sign in by typing the login alone.
+- The site lists groups only: every listing read/write filters or sets `kind = 'grupo'`; old channel rows stay in the table but are never shown — the user removed channels without deleting data.
+- Group and VIP limits come from `PLAN_RULES` through `groupLimit` / `canCreateGroup` / `showsAsVip`, counted from real listings; the `*_limit` / `*_used` columns on `accounts` are legacy and not a source of truth.
+- Sign-in UI is one component, `AuthPanel`; the shell context lives in `components/leal/leal-context.ts` — avoids a circular import with `AppShell`.
 - All app tables are service-role only; every read/write goes through `src/lib/leal.functions.ts` — keeps plan/VIP/ban rules server-side.
 - Plan rules live in `src/lib/plans.ts` (tested in src/test/plans.test.ts); "infinito" must never appear in customer-facing lists.
 - Photos are stored as resized JPEG data URLs on the row — the workspace blocks public storage buckets.

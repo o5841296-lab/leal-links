@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { KeyRound, Crown, UserPlus, Copy, MessageCircle, Trash2, LogOut, ShieldCheck } from "lucide-react";
+import { KeyRound, BadgeCheck, UserPlus, Copy, MessageCircle, Trash2, LogOut, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,10 +33,10 @@ import { OWNER_PLANS, PLAN_RULES, displayPlan, formatBR, isPlanId, isVipActive, 
 export const Route = createFileRoute("/painel")({
   head: () => ({
     meta: [
-      { title: "Painel do Dono — Leal Links" },
-      { name: "description", content: "Área restrita do dono da Leal Links." },
+      { title: "Painel do Dono — REF LINKS" },
+      { name: "description", content: "Área restrita do dono do REF LINKS." },
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Painel do Dono — Leal Links" },
+      { property: "og:title", content: "Painel do Dono — REF LINKS" },
       { property: "og:description", content: "Área restrita." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -95,9 +95,8 @@ function OwnerPanel() {
         <h1 className="font-display text-3xl tracking-wider">PAINEL DO DONO</h1>
         <Button variant="ghost" onClick={() => supabase.auth.signOut()}><LogOut /> Sair</Button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Box label="Total no site" value={`${c.total} / ${c.siteLimit}`} />
-        <Box label="Canais (limite oculto)" value={`${c.channels} / ${c.channelLimit}`} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Box label="Grupos no site" value={`${c.total} / ${c.siteLimit}`} />
         <Box label="Lista de espera" value={String(c.waitlist)} />
         <div className="flex items-center justify-between rounded-lg border border-border bg-card p-4">
           <span className="flex items-center gap-2 text-sm"><ShieldCheck className="h-4 w-4 text-primary" /> Verificação</span>
@@ -154,17 +153,17 @@ function OwnerPanel() {
         </TabsContent>
 
         <TabsContent value="usuarios" className="space-y-3">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar pelo LOGIN..." />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar pelo LOGIN ou E-MAIL..." />
           {data.users.map((u) => (
             <div key={u.user_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-3 text-sm">
               <div className="min-w-0">
                 <p className="font-mono font-bold">{u.login} {u.banned && <span className="text-destructive">· BANIDO</span>}</p>
                 <p className="text-xs text-muted-foreground">
-                  {planName(u.plan)} · {u.status === "pending" ? "PENDENTE" : isVipActive(u) ? "VIP ATIVO" : u.plan === "normal" ? "NORMAL" : "VENCIDO"} · grupos {u.groups_used}/{u.groups_limit} · VIP {u.vip_used}/{u.vip_limit}
+                  {planName(u.plan)} · {u.status === "pending" ? "PENDENTE" : isVipActive(u) ? "VIP ATIVO" : u.plan === "normal" ? "NORMAL" : "VENCIDO"}
                   {u.expires_at && ` · vence ${formatBR(u.expires_at)}`}{u.contact && ` · ${u.contact}`}
                 </p>
               </div>
-              <Button size="sm" onClick={() => setVipFor({ userId: u.user_id, login: u.login })}><Crown /> VIRAR VIP</Button>
+              <Button size="sm" onClick={() => setVipFor({ userId: u.user_id, login: u.login })}><BadgeCheck /> VIRAR VIP</Button>
             </div>
           ))}
         </TabsContent>
@@ -174,7 +173,7 @@ function OwnerPanel() {
             <div key={l.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border bg-card p-3 text-sm">
               <div className="min-w-0">
                 <p className="truncate font-bold">{l.name} {l.is_vip && <span className="text-primary">· VIP</span>}</p>
-                <p className="truncate text-xs text-muted-foreground">{l.kind} · {l.category} · {l.owner_login} · {l.status} · {l.report_count} denúncias</p>
+                <p className="truncate text-xs text-muted-foreground">{l.category} · {l.owner_login} · {l.status} · {l.report_count} denúncias</p>
               </div>
               <div className="flex gap-1">
                 <Button asChild size="sm" variant="outline"><a href={l.link} target="_blank" rel="noreferrer">VER</a></Button>
@@ -304,7 +303,7 @@ function DirectDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpen
 }
 
 function CredsDialog({ creds, onClose }: { creds: { login: string; password: string } | null; onClose: () => void }) {
-  const text = creds ? `Leal Links\nLogin: ${creds.login}\nSenha: ${creds.password}\nEntre em Minha Área.` : "";
+  const text = creds ? `REF LINKS\nLogin: ${creds.login}\nSenha: ${creds.password}\nEntre em Minha Área.` : "";
   return (
     <Dialog open={!!creds} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
