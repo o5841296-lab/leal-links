@@ -86,8 +86,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <img src={capa.url} alt={SITE_NAME} width={1600} height={600} fetchPriority="high" className="size-full object-cover" />
               </div>
             </Link>
-            <div className="relative -mt-9 flex flex-col items-center gap-1 pb-4 text-center sm:-mt-14">
-              <div className="h-24 w-24 overflow-hidden rounded-xl border-4 border-background bg-background sm:h-32 sm:w-32">
+            <div className="relative -mt-5 flex flex-col items-center gap-1 pb-4 text-center sm:-mt-10">
+              <div className="h-20 w-20 overflow-hidden rounded-xl border-4 border-background bg-background sm:h-32 sm:w-32">
                 <img src={perfil.url} alt="" width={512} height={512} className="size-full object-cover" />
               </div>
               <p className="font-display text-3xl font-bold tracking-wider">{SITE_NAME}</p>

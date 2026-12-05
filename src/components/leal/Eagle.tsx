@@ -12,7 +12,7 @@ export function Eagle({ className = "" }: { className?: string }) {
   );
 }
 
-/** Foto de um grupo ou canal; se não existir ou falhar ao carregar, mostra a águia. */
+/** Foto de um grupo; se não existir ou falhar ao carregar, mostra a águia. */
 export function ListingPhoto({ src, alt, eagleClassName }: { src: string | null; alt: string; eagleClassName: string }) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) return <Eagle className={eagleClassName} />;
